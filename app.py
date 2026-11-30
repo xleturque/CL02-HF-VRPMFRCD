@@ -205,6 +205,52 @@ def construire_graphe_tournees(execution, resultat, phase_choisie, afficher_vehi
     return fig, None
 
 # =====================================================================
+# EXPORT OPL : DONNEES DE L'INSTANCE UTILISEE (SANS NOUVEAU TIRAGE)
+# =====================================================================
+def instance_vers_dat(execution):
+    """Serialise les donnees deja utilisees, aux noms du modele set.mod."""
+    inst = execution["donnees"]
+    unite = execution["unite_python"]
+
+    def nombre(x):
+        if isinstance(x, int):
+            return str(x)
+        if not math.isfinite(x):
+            raise ValueError("Valeur non finie dans les donnees OPL.")
+        return str(int(x)) if x.is_integer() else repr(x)
+
+    def vecteur(valeurs):
+        return "[" + ", ".join(nombre(x) for x in valeurs) + "]"
+
+    def matrice(nom, valeurs):
+        return nom + " = [\n" + ",\n".join("    " + vecteur(ligne) for ligne in valeurs) + "\n];"
+
+    lignes = [
+        f"// HF-VRPMFRCD - Set {execution['set_id']}, graine {execution['graine']}",
+        f"// Unite des temps : {unite} (identique aux calculs Python).",
+        "// Donnees originales, sans conversion ni nouveau tirage.",
+        "", "// Dimensions du probleme",
+    ]
+    lignes += [f"{cle} = {nombre(inst[cle])};" for cle in ("nC", "nD", "nS", "nV", "nW")]
+    lignes += ["", "// Parametres temporels"]
+    lignes += [f"{nom} = {nombre(inst[cle])};" for nom, cle in (("Tmax", "tmax"), ("zeta", "zeta"), ("BigM", "bigM"))]
+    lignes += ["", "// Flottes de vehicules et capacites des cross-docks",
+               f"Q = {vecteur(inst['qV'])};", f"u = {vecteur(inst['uV'])};",
+               f"QW = {nombre(inst['qsetW'])};", f"uW = {nombre(inst['usetW'])};",
+               f"h = {vecteur(inst['hD'])};"]
+    for titre, champs in (
+        ("Flux aller (clients x fournisseurs)", (("d", "df"),)),
+        ("Flux retour (clients x fournisseurs)", (("pret", "pr"),)),
+        ("G1 : cross-docks et fournisseurs", (("c1", "c1"), ("t1", "t1"))),
+        ("G2 : cross-docks et clients", (("c2", "c2"), ("t2", "t2"))),
+        ("Liaisons entre cross-docks", (("cD", "cD"), ("tD", "tD"))),
+    ):
+        lignes += ["", "// " + titre]
+        lignes += [matrice(nom, inst[cle]) for nom, cle in champs]
+    return "\n".join(lignes) + "\n"
+
+
+# =====================================================================
 # BARRE LATERALE
 # =====================================================================
 with st.sidebar:
@@ -527,6 +573,14 @@ if vue == ONGLETS[5]:
         file_name=f"Comparaison_Set{execution['set_id']}_graine{execution['graine']}.csv",
         mime="text/csv", use_container_width=True
     )
+
+    st.download_button(
+        "Télécharger l'instance CPLEX (.dat)",
+        data=instance_vers_dat(execution).encode("utf-8"),
+        file_name=f"Set{execution['set_id']}_graine{execution['graine']}_CPLEX.dat",
+        mime="text/plain", use_container_width=True
+    )
+    st.caption(f"Compatible avec set.mod · Unité des temps du fichier : {execution['unite_python']} (identique aux calculs Python).")
 
     with st.expander("Consulter les matrices de flux de l'instance"):
         if inst["nC"] * inst["nS"] > 10_000:
