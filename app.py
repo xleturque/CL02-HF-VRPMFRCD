@@ -580,7 +580,6 @@ if vue == ONGLETS[5]:
         file_name=f"Set{execution['set_id']}_graine{execution['graine']}_CPLEX.dat",
         mime="text/plain", use_container_width=True
     )
-    st.caption(f"Compatible avec set.mod · Unité des temps du fichier : {execution['unite_python']} (identique aux calculs Python).")
 
     with st.expander("Consulter les matrices de flux de l'instance"):
         if inst["nC"] * inst["nS"] > 10_000:
